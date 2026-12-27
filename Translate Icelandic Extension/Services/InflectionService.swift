@@ -17,7 +17,8 @@ enum InflectionService {
     private static let api = "https://ylhyra.is/api/inflection"
     private static let userAgent = "TranslateIcelandic/1.0 (personal Safari extension)"
 
-    static func inflect(_ word: String) async throws -> [String: Any] {
+    /// `wordClassHint` ("noun", "verb", "adjective") is optional and settles homographs.
+    static func inflect(_ word: String, wordClassHint: String? = nil) async throws -> [String: Any] {
         let trimmed = word.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             return ["ok": true, "lemma": "", "wordClass": "", "forms": [[String: String]](), "sourceUrl": ""]
@@ -26,7 +27,16 @@ enum InflectionService {
         let search = try await results(query: [("search", trimmed), ("type", "flat")])
         // Note: must test for NSNumber, not `!= nil` — a JSON `null` BIN_id decodes to
         // NSNull (which is non-nil), and would be selected over a later valid entry.
-        guard let first = search.first(where: { ($0["BIN_id"] as? NSNumber) != nil }) else {
+        let entries = search.filter { ($0["BIN_id"] as? NSNumber) != nil }
+        // With a hint the word is a dictionary form: "vera" is then not a form of "ver". Without one it
+        // can be any form ("fer" is mostly "fara"), so the API's order stands.
+        func rank(_ r: [String: Any]) -> Int {
+            guard let hint = wordClassHint, !hint.isEmpty else { return 0 }
+            let classes = (r["word_categories"] as? [Any])?.compactMap { $0 as? String } ?? []
+            return ((r["base_word"] as? String) == trimmed ? 2 : 0) + (classes.contains(hint) ? 1 : 0)
+        }
+        let best = entries.map(rank).max()
+        guard let first = entries.first(where: { rank($0) == best }) else {
             return ["ok": true, "lemma": trimmed, "wordClass": "",
                     "forms": [[String: String]](), "sourceUrl": binURL(trimmed)]
         }

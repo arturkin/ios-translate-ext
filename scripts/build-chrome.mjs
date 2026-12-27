@@ -21,7 +21,9 @@ const OUT = process.argv[2] ? join(process.cwd(), process.argv[2]) : join(ROOT, 
 // Content scripts + popup assets that are shared with the Safari build (copied verbatim).
 const SHARED_FILES = [
     "messaging.js", "icelandic.js", "ui.js", "pageTranslator.js", "wordLookup.js", "content.js",
-    "popup.js", "popup.css",
+    "weaveWordsMore.js", "weaveWords.js", "weaver.js", "weaver.css", "weaveContext.js", "weaveForms.json",
+    "weaveMeanings.json",
+    "popup.js", "popup.css", "words.js", "words.css",
 ];
 const SHARED_DIRS = ["_locales", "images"];
 
@@ -38,20 +40,17 @@ mkdirSync(OUT, { recursive: true });
 for (const f of SHARED_FILES) cpSync(need(join(RES, f), f), join(OUT, f));
 for (const d of SHARED_DIRS) cpSync(need(join(RES, d), d), join(OUT, d), { recursive: true });
 
-// 2. popup.html with the polyfill <script> injected before popup.js (Chrome needs browser.* in the
-//    popup page; Safari's popup.html stays untouched). This is the one build-time transform.
-let popupHtml = readFileSync(need(join(RES, "popup.html"), "popup.html"), "utf8");
-if (!popupHtml.includes("browser-polyfill.min.js")) {
-    const before = popupHtml;
-    popupHtml = popupHtml.replace(
-        /(<script\b[^>]*\bsrc=["']popup\.js["'][^>]*><\/script>)/,
+// 2. popup.html and words.html with the polyfill <script> injected before their own (Chrome needs
+//    browser.* in these pages; Safari's files stay untouched). This is the one build-time transform.
+for (const page of ["popup", "words"]) {
+    const source = readFileSync(need(join(RES, `${page}.html`), `${page}.html`), "utf8");
+    const html = source.replace(
+        new RegExp(`(<script\\b[^>]*\\bsrc=["']${page}\\.js["'][^>]*></script>)`),
         '<script src="browser-polyfill.min.js"></script>\n    $1',
     );
-    if (popupHtml === before) {
-        throw new Error("could not find the popup.js <script> tag to inject the polyfill before");
-    }
+    if (html === source) throw new Error(`could not find the ${page}.js <script> tag to inject the polyfill before`);
+    writeFileSync(join(OUT, `${page}.html`), html);
 }
-writeFileSync(join(OUT, "popup.html"), popupHtml);
 
 // 3. Chrome-only source: manifest, service worker, JS services.
 cpSync(need(join(SRC, "manifest.json"), "manifest.json"), join(OUT, "manifest.json"));

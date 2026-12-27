@@ -7,8 +7,18 @@
 const ENDPOINT = "https://api.cognitive.microsofttranslator.com/translate";
 
 // texts: string[] -> string[] aligned to input order.
-export async function azureTranslate(texts, from, to, { azureKey, azureRegion } = {}) {
-    const url = `${ENDPOINT}?api-version=3.0&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
+export async function azureTranslate(texts, from, to, settings) {
+    return (await request(texts, from, to, settings)).map((t) => t?.text ?? "");
+}
+
+// English sentences -> [{ text, proj }]; proj maps words, as "0:2-0:3 4:8-5:9" (from-to, inclusive).
+export async function azureAlign(texts, settings) {
+    const out = await request(texts, "en", "is", settings, "&includeAlignment=true");
+    return out.map((t) => ({ text: t?.text ?? "", proj: t?.alignment?.proj ?? "" }));
+}
+
+async function request(texts, from, to, { azureKey, azureRegion } = {}, options = "") {
+    const url = `${ENDPOINT}?api-version=3.0&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}${options}`;
     const headers = {
         "Content-Type": "application/json",
         "Ocp-Apim-Subscription-Key": azureKey,
@@ -33,6 +43,6 @@ export async function azureTranslate(texts, from, to, { azureKey, azureRegion } 
 
     const data = await res.json();
     if (!Array.isArray(data)) throw new Error("Unexpected response from the translation service.");
-    // Each item: { translations: [{ text, to }] }.
-    return data.map((item) => item?.translations?.[0]?.text ?? "");
+    // Each item: { translations: [{ text, to, alignment? }] }.
+    return data.map((item) => item?.translations?.[0]);
 }

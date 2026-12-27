@@ -7,7 +7,9 @@
 //     re-translates don't burn Azure quota.
 //   • De-duplicate texts within a single translate request.
 
-const NATIVE_APP = "application.id"; // Safari ignores this identifier; any string works.
+import { createWeave, meaningsOf } from "./weaveContext.js";
+
+const NATIVE_APP ="application.id"; // Safari ignores this identifier; any string works.
 const CACHE_KEY = "trcache";
 const CACHE_MAX = 3000;
 
@@ -49,6 +51,8 @@ async function native(message) {
     }
     return resp;
 }
+
+const weave = createWeave(async (texts) => (await native({ type: "align", payload: { texts } })).results || []);
 
 async function doTranslate(p) {
     await cacheReady;
@@ -109,10 +113,15 @@ function handle(msg) {
             return doTranslate(msg.payload);
         case "inflect": {
             const word = (msg.payload && msg.payload.word) || "";
-            return cached(inflCache, word,
-                () => native({ type: "inflect", payload: { word } }),
+            const wordClass = (msg.payload && msg.payload.wordClass) || "";
+            return cached(inflCache, word + "\n" + wordClass,
+                () => native({ type: "inflect", payload: { word, wordClass } }),
                 (r) => Array.isArray(r.forms) && r.forms.length > 0);
         }
+        case "weave":
+            return weave(msg.payload);
+        case "meanings":
+            return meaningsOf(msg.payload);
         case "status":
             return native({ type: "status", payload: {} });
         default:

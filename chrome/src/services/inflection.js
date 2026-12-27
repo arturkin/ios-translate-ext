@@ -10,14 +10,19 @@
 const API = "https://ylhyra.is/api/inflection";
 const binLink = (w) => `https://bin.arnastofnun.is/leit/${encodeURIComponent(w)}`;
 
-export async function binInflect(word) {
+// wordClass ("noun", "verb", "adjective") is optional and settles homographs.
+export async function binInflect(word, wordClassHint) {
     const w = (word || "").trim();
     if (!w) return { ok: true, lemma: "", wordClass: "", forms: [], sourceUrl: "" };
 
     // Step 1 — resolve lemma + BIN_id.
     const search = await api({ search: w, type: "flat" });
     const results = Array.isArray(search?.results) ? search.results : [];
-    const first = results.find((r) => typeof r?.BIN_id === "number");
+    // With a hint the word is a dictionary form: "vera" is then not a form of "ver". Without one it
+    // can be any form ("fer" is mostly "fara"), so the API's order stands.
+    const rank = (r) => !wordClassHint ? 0
+        : (r.base_word === w ? 2 : 0) + (r.word_categories?.includes(wordClassHint) ? 1 : 0);
+    const first = results.filter((r) => typeof r?.BIN_id === "number").sort((a, b) => rank(b) - rank(a))[0];
     if (!first) {
         // No structured match — still hand back a BÍN link the user can open.
         return { ok: true, lemma: w, wordClass: "", forms: [], sourceUrl: binLink(w) };

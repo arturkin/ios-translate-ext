@@ -55,6 +55,16 @@
         }
         button.disclosure::after { content: "▾"; font-size: 11px; }
         button.disclosure:active { opacity: .6; }
+        ul.meanings { margin: 0; padding-left: 18px; font-size: 14px; }
+        button.action {
+            all: unset; box-sizing: border-box; cursor: pointer; width: 100%;
+            padding: 9px 14px; border-radius: 10px; text-align: center;
+            color: #fff; background: #007aff; font-size: 15px; font-weight: 600;
+            -webkit-tap-highlight-color: transparent;
+        }
+        button.action + button.action { margin-top: 8px; background: rgba(120,120,128,.16); color: #007aff; }
+        button.action:active { background: #0066d6; }
+        button.action:focus-visible { outline: 2px solid #007aff; outline-offset: 2px; }
         .muted { color: #8e8e93; font-size: 13px; }
         .err { color: #ff3b30; font-size: 13px; }
         .spin { display: inline-block; width: 15px; height: 15px; vertical-align: -2px;

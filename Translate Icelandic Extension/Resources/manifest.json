@@ -27,8 +27,12 @@
             "ui.js",
             "pageTranslator.js",
             "wordLookup.js",
+            "weaveWordsMore.js",
+            "weaveWords.js",
+            "weaver.js",
             "content.js"
         ],
+        "css": [ "weaver.css" ],
         "matches": [ "<all_urls>" ],
         "run_at": "document_idle",
         "all_frames": true

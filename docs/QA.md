@@ -46,6 +46,7 @@ Test sites — SSR Icelandic news: `ruv.is`, `mbl.is`, `visir.is`. Dynamic: `m.f
 | 6  | Select a phrase | Chip says "Translate"; tapping it shows a translation popover for the whole selection |
 | 7  | Open an English page (e.g. a stray Icelandic name/accent present) | **No floating button, no chip** — the strict page gate keeps it dormant; the popup toggle can still force look-up on |
 | 7b | Mixed Icelandic/English page with page-translate on | English text is left untouched (per-node detector) |
+| 7c | Read English posts (Reddit, a news site) | A few words read "hús (house)" with a dotted underline; no flicker or broken layout; typing in comment boxes is untouched; the popup switch turns it off in every tab |
 | 8  | Special characters `þ ð æ ö á é í ó ú ý` | Render correctly everywhere, not garbled |
 | 9  | Before entering a key vs after | MyMemory fallback translates with no key; after saving an Azure key the popup shows "Backend: Azure" |
 | 10 | Re-translate the same text | Served from cache (no new network request — watch the Web Inspector network tab) |

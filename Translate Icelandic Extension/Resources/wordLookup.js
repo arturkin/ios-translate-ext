@@ -91,7 +91,7 @@
     // Inflections: lazy. The full BÍN table is big and slow to fetch, so by default
     // we show only a "Show inflection table" disclosure; the fetch happens on tap.
     // This keeps the modal cheap to open. The lemma line is filled in once loaded.
-    function addInflections(body, word, lemmaEl, reposition) {
+    function addInflections(body, word, lemmaEl, reposition, wordClass) {
         if (TI.settings && !TI.settings.useBin) return;
         const sec = section(body, "Inflections");
         const toggle = mk("button", "disclosure", "Show inflection table");
@@ -106,7 +106,7 @@
             toggle.replaceWith(spin);
             reposition();
             try {
-                const r = await TI.bg.inflect(word);
+                const r = await TI.bg.inflect(word, wordClass);
                 const inflected = r.lemma && r.lemma.toLowerCase() !== word.toLowerCase();
                 lemmaEl.textContent = [inflected && "from " + r.lemma, r.wordClass].filter(Boolean).join(" · ");
                 spin.remove();
@@ -217,5 +217,6 @@
         document.removeEventListener("selectstart", onSelectStart, true);
     }
 
-    TI.word = { setEnabled, get enabled() { return tapEnabled; } };
+    // The sections are shared with weaver.js, for its card behind a mixed-in word.
+    TI.word = { setEnabled, section, addDictionary, addInflections, get enabled() { return tapEnabled; } };
 })();

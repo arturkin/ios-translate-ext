@@ -20,6 +20,13 @@ translates **Icelandic → English** on any website, and lets you **tap a word t
   - the full **BÍN** declension/conjugation table (Database of Modern Icelandic Inflection).
   - First tap highlights the word, second tap opens the panel — so a stray tap never interrupts.
 - **Select a phrase** → a **Translate selection** chip appears; tap it for a quick translation.
+- **Learn while you read** — English pages get a few words swapped for Icelandic, original behind
+  them: "a new hús (house)". About 5,400 words, each confirmed in BÍN and by two dictionaries, unlock
+  as you read, in the form the sentence needs: "sold the húsið (house)". That form comes from Azure,
+  so sentences of the pages you read are sent there; without a key only words that never change are
+  mixed in. After ten sightings a word comes back at growing intervals and without its English; tap
+  it to look. "My words" in the popup lists every word met, with an export for Anki. The popup sets the amount and switches it off, also
+  per site; mail and chat sites are off by default.
 - **Pluggable translation backend** — Azure by default, with a keyless free fallback.
 
 ## Architecture

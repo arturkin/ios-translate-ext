@@ -1,0 +1,9 @@
+/* Marks the Icelandic words weaver.js mixes into English text. */
+::highlight(ti-weave) {
+    text-decoration: underline dotted;
+}
+
+/* The ones shown without their English, to be remembered. */
+::highlight(ti-weave-hidden) {
+    text-decoration: underline 2px #007aff;
+}

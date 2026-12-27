@@ -8,7 +8,8 @@
 // per-word inflect memo cache, and the never-cache-empty rules.
 
 import "./browser-polyfill.min.js"; // sets globalThis.browser (promise-based browser.* in Chrome)
-import { azureTranslate } from "./services/azure.js";
+import { createWeave, meaningsOf } from "./weaveContext.js";
+import { azureAlign, azureTranslate } from "./services/azure.js";
 import { myMemoryTranslate } from "./services/mymemory.js";
 import { binInflect } from "./services/inflection.js";
 import { getSettings, statusResponse, usesAzure } from "./services/settings.js";
@@ -48,6 +49,11 @@ function translateTexts(texts, from, to) {
         ? azureTranslate(texts, from, to, getSettings())
         : myMemoryTranslate(texts, from, to);
 }
+
+const weave = createWeave(async (texts) => {
+    if (!usesAzure()) throw new Error("Needs an Azure key.");
+    return azureAlign(texts, getSettings());
+});
 
 async function doTranslate(p) {
     await cacheReady;
@@ -107,10 +113,15 @@ function handle(msg) {
             return doTranslate(msg.payload);
         case "inflect": {
             const word = (msg.payload && msg.payload.word) || "";
-            return cached(inflCache, word,
-                () => binInflect(word),
+            const wordClass = (msg.payload && msg.payload.wordClass) || "";
+            return cached(inflCache, word + "\n" + wordClass,
+                () => binInflect(word, wordClass),
                 (r) => Array.isArray(r.forms) && r.forms.length > 0);
         }
+        case "weave":
+            return weave(msg.payload);
+        case "meanings":
+            return meaningsOf(msg.payload);
         case "status":
             return Promise.resolve(statusResponse());
         default:
