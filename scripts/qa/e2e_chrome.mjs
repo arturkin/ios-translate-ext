@@ -513,9 +513,9 @@ const weaveTests = {
 
   async "asks with the whole sentence, and drops a word it did not validate"(b) {
     const tab = await b.open("/context", page(`<p id="a">Nobody lives there. They all said that the house on <a href="#">the hill
-      </a> was sold.</p><p id="f">She drove home from there with a friend.</p>`));
+      </a> was sold.</p><p id="f">She drove past them all with a friend.</p>`));
     await waitFor(tab, `$t("a").includes("húsið (house)") && $t("f").includes("með (with)")`);
-    equal(await tab.evaluate(`$t("f")`), "She drove home from there með (with) a friend.", "synonym");
+    equal(await tab.evaluate(`$t("f")`), "She drove past them all með (with) a friend.", "synonym");
     const sent = mock.sentences.filter((s) => s.includes("the hill")).map((s) => s.replace(/\s+/g, " "));
     equal(sent, ["They all said that the house on the hill was sold."], "sentence sent once, without its neighbours");
     return tab;
@@ -640,7 +640,9 @@ const weaveRecallTests = {
     const tab = await b.open("/recall", page(`<p id="a">${source}</p>`));
     await waitFor(tab, `$t("a") === ${JSON.stringify(hidden)}`);
     equal(await tab.evaluate(`[...CSS.highlights.get("ti-weave-hidden")].map(String)`), ["húsið"], "underlined");
+    await tab.evaluate(`document.getElementById("a").insertAdjacentHTML("afterend", '<p id="later">${source}</p>')`);
     await due(1);
+    equal(await tab.evaluate(`$t("later")`), source, "the answer isn't given further down");
 
     await tapText(tab, "#a", "húsið");
     await waitFor(tab, `$t("a") === ${JSON.stringify(shown)}`);

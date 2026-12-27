@@ -7,26 +7,35 @@
 
 const MONTHLY_CHARS = 1_500_000;    // of Azure's free 2M, so translating pages keeps working
 const PAUSE_MS = 2 * 60_000;        // after a failure, before asking again
+const BUSY_MS = 20_000;             // the same after "too many requests", which passes quickly
+const MIN_UNALIGNED = 4;            // letters
 const BATCH = 50;                   // sentences per request
 const CACHE_MAX = 1000;
 const CACHE_KEY = "weaveSentences";
 
 // The aligned Icelandic word, in a form listed in `forms` ("hús|húsið|..."), or null.
-export function pickForm({ text, proj }, { at, english, kind }, forms) {
+export function pickForm({ text, proj }, { at, english, kind }, forms, sentence = "") {
     if (!proj || !forms) return null;
     // Verbs are only swapped after "to", where nothing but the infinitive (listed first) is right.
     const known = new Set(kind === "v" ? [forms.split("|")[0]] : forms.split("|"));
-    const source = `${at}:${at + english.length - 1}`;
-    for (const pair of proj.split(" ")) {
-        const [from, to] = pair.split("-");
-        if (from !== source || !to) continue;
-        const [start, end] = to.split(":").map(Number);
-        const word = text.slice(start, end + 1);
-        // The first word of a sentence is capitalised, but its form is still the lower-case one.
-        const hit = [word, word.toLowerCase()].find((w) => known.has(w));
+    // The first word of a sentence is capitalised, but its form is still the lower-case one.
+    const formOf = (word) => [word, word.toLowerCase()].find((w) => known.has(w));
+    const last = at + english.length - 1;
+    const pairs = proj.split(" ").map((p) => p.split("-").map((range) => range.split(":").map(Number))).filter((p) => p[1]);
+    for (const [[from, to], [start, end]] of pairs) {
+        const hit = from === at && to === last && formOf(text.slice(start, end + 1));
         if (hit) return hit;
     }
-    return null;
+    // Azure often leaves a noun out and gives its Icelandic word to the article: "the ability" is
+    // one word, "hæfileikinn". So a single form of ours that is free, or the article's, must be it.
+    // Short ones are too often something else ("á": river, on).
+    if ((kind !== "n" && kind !== "a") || pairs.some(([[from, to]]) => from <= last && to >= at)) return null;
+    // Its own article: "the ability", "the old ability".
+    const isArticle = ([from, to]) => /^(the|an?)$/i.test(sentence.slice(from, to + 1))
+        && /^\s+(\w+\s+)?$/.test(sentence.slice(to + 1, at));
+    const free = [...text.matchAll(/[\p{L}-]+/gu)].filter(({ 0: word, index }) => word.length >= MIN_UNALIGNED && formOf(word)
+        && pairs.every(([from, [start, end]]) => start >= index + word.length || end < index || isArticle(from)));
+    return free.length === 1 ? formOf(free[0][0]) : null;
 }
 
 // All meanings of a word we teach, in its dictionary form: { kind, word } -> { meanings: [String] }
@@ -84,7 +93,7 @@ export function createWeave(align) {
         } catch (e) {
             usage.chars -= size;
             usage.error = e.message;
-            usage.pausedUntil = Date.now() + PAUSE_MS;
+            usage.pausedUntil = Date.now() + (/HTTP 429/.test(e.message) ? BUSY_MS : PAUSE_MS);
             throw e;
         } finally {
             browser.storage.local.set({ weaveUsage: usage }).catch(() => {});
@@ -104,7 +113,7 @@ export function createWeave(align) {
         return {
             ok: true, error,
             forms: items.map(({ text, words }) => words.map((w) =>
-                cache.has(text) ? pickForm(cache.get(text), w, forms[`${w.kind} ${w.english}`]) : null)),
+                cache.has(text) ? pickForm(cache.get(text), w, forms[`${w.kind} ${w.english}`], text) : null)),
         };
     };
 }

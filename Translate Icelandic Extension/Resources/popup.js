@@ -68,7 +68,7 @@ tapBox.addEventListener("change", () => {
 });
 
 async function showWeave() {
-    const { weaveOff, weaveSeen = {}, weaveKnown = {}, weaveLevel = "normal", weaveUsage, weaveRecallOff } =
+    const { weaveOff, weaveSeen = {}, weaveKnown = {}, weaveLevel = "more", weaveUsage, weaveRecallOff } =
         await browser.storage.local.get(["weaveOff", "weaveSeen", "weaveKnown", "weaveLevel", "weaveUsage", "weaveRecallOff"]);
     recallBox.checked = weaveRecallOff !== true;
     if (weaveUsage) {
