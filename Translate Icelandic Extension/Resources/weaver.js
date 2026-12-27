@@ -3,7 +3,7 @@
 //
 // Words that never change ("og", "ekki") are swapped right here. For the rest the form depends on
 // the sentence, so the background asks Azure (weaveContext.js); without an answer they stay English.
-// The list unlocks gradually, because repetition is what teaches: START words at first,
+// The list unlocks gradually, because repetition is what teaches: LEVELS.start words at first,
 // then one more per UNLOCK_EVERY sightings. A word seen REVIEW_AT times comes back at growing
 // intervals and without its English: "a new hús". A tap shows the English and starts it over.
 //
@@ -14,13 +14,14 @@
     "use strict";
     const TI = (window.__TI__ = window.__TI__ || {});
 
-    const START = 40;
     const UNLOCK_EVERY = 10;   // sightings of any word, so rare words never hold up new ones
     const REVIEW_AT = 10;      // sightings before a word is checked from memory
     const REVIEW_DAYS = [0, 1, 3, 7, 16, 35, 80];
     const DAY = 86_400_000;
     const FORGOTTEN_MS = 10 * 60_000;
-    const GAPS = { fewer: 25, normal: 12, more: 6 };   // at least this many words between two swaps
+    // gap: at least this many words between two swaps. start: words unlocked from the beginning.
+    // Both matter: with few words unlocked, most sentences hold none of them.
+    const LEVELS = { fewer: { gap: 25, start: 100 }, normal: { gap: 9, start: 400 }, more: { gap: 5, start: 1000 } };
     const MIN_WORDS = 6;       // shorter text is mostly UI labels
     const QUIET_MS = 800;      // leave text alone until the page stops changing it
     const SAVE_MS = 3000;
@@ -97,6 +98,10 @@
     const isNew = (key, seen, memory) => !memory[key] && (seen[key] || 0) < REVIEW_AT;
     const isDue = (key, memory, now) => !memory[key] || memory[key][1] <= now;
 
+    // A word tested on this page must not show up with its English further down.
+    const tested = new Set();
+    const givesAway = (key, memory, now) => tested.has(key) && !isDue(key, memory, now);
+
     const remembered = ([step] = [0], now) => {
         const next = Math.min(step + 1, REVIEW_DAYS.length - 1);
         return [next, now + REVIEW_DAYS[next] * DAY];
@@ -112,24 +117,20 @@
 
     // Every word in the text that could be swapped, in its dictionary form.
     // `known` holds the words marked as learned: never used again, each unlocks another one.
-    function candidates(source, seen, limit, { known = {}, memory = {}, now = Date.now() } = {}) {
+    function candidates(source, seen, limit, { known = {}, memory = {}, now = Date.now(), start = LEVELS.normal.start } = {}) {
         const total = (source.match(/\S+/g) || []).length;
         if (total < MIN_WORDS || !ENGLISH.test(source) || TI.ice.isLikelyIcelandic(source)) return [];
         if (!lookup) buildLookup();
 
-        // Words like "and" fit nearly everywhere: they pause while far ahead of the average.
         const { sum, reviewed } = sightings(seen);
-        if (limit === undefined) limit = START + Math.floor(sum / UNLOCK_EVERY) + reviewed + Object.keys(known).length;
-        const enough = 5 + 3 * sum / limit;
-        const usable = (o) => {
-            if (o.index >= limit || Object.hasOwn(known, o.key)) return false;
-            return isNew(o.key, seen, memory) ? (seen[o.key] || 0) < enough : isDue(o.key, memory, now);
-        };
+        if (limit === undefined) limit = start + Math.floor(sum / UNLOCK_EVERY) + reviewed + Object.keys(known).length;
+        const usable = (o) => o.index < limit && !Object.hasOwn(known, o.key) && !givesAway(o.key, memory, now);
         const found = [];
         const take = (o, english, at) => found.push({
             at, english, kind: o.kind, icelandic: o.icelandic, base: o.icelandic, key: o.key,
             inflects: o.kind !== "x" || inflected.has(english),
-            review: !isNew(o.key, seen, memory),
+            review: !isNew(o.key, seen, memory) && isDue(o.key, memory, now),
+            familiar: !isNew(o.key, seen, memory),
             position: (source.slice(0, at).match(/\S+/g) || []).length,
         });
 
@@ -158,10 +159,11 @@
         return found;
     }
 
-    // Words due for review first, then the least-seen, so common ones don't crowd out the rest.
+    // Words due for review first, then the new ones, least-seen first, so common ones don't crowd out
+    // the rest. Familiar words that aren't due only fill the gaps, with their English.
     function choose(found, seen, gap) {
         const chosen = [];
-        for (const f of [...found].sort((a, b) => b.review - a.review
+        for (const f of [...found].sort((a, b) => b.review - a.review || a.familiar - b.familiar
             || (seen[a.key] || 0) - (seen[b.key] || 0) || a.at - b.at)) {
             if (chosen.every((c) => c.key !== f.key && Math.abs(c.position - f.position) >= gap)) chosen.push(f);
         }
@@ -187,7 +189,7 @@
     }
 
     // Pure, for the tests: the swaps for one piece of text, all in their dictionary form.
-    function plan(source, seen, limit, { gap = GAPS.normal, hide = false, ...state } = {}) {
+    function plan(source, seen, limit, { gap = LEVELS.normal.gap, hide = false, ...state } = {}) {
         const chosen = choose(candidates(source, seen, limit, state), seen, gap);
         return chosen.length ? render(source, chosen, hide) : null;
     }
@@ -201,7 +203,7 @@
     let known = {};                         // words marked as learned
     let memory = {}, unsavedMemory = {};    // word -> [step in REVIEW_DAYS, time of the next review]
     let recall = true;                      // the popup switch: hide the English at a review
-    let gap = GAPS.normal;
+    let level = LEVELS.normal;
     let saveTimer = null, settleTimer = null;
     let io = null, mo = null;
     let woven = new WeakMap();              // TextNode -> { source, text, rewrites, marks, ranges }
@@ -261,13 +263,13 @@
         const value = node.nodeValue;
         if (waiting.get(node) === value) return;
         const { w, added, rewrites } = split(node);
-        const found = rewrites <= MAX_REWRITES ? candidates(added, seen, undefined, { known, memory }) : [];
+        const found = rewrites <= MAX_REWRITES ? candidates(added, seen, undefined, { known, memory, start: level.start }) : [];
         // Only sentences we would use get sent, but then with every word we could use in them.
         const asks = new Map();             // sentence -> { text, words: [{ at, found }] }
-        if (choose(found, seen, gap).some((f) => f.inflects)) {
+        if (choose(found, seen, level.gap).some((f) => f.inflects)) {
             const around = surroundings(node);
             const sentence = (f) => sentenceAt(around, around.at + w.source.length + f.at);
-            for (const f of choose(found, seen, gap)) {
+            for (const f of choose(found, seen, level.gap)) {
                 const s = f.inflects && sentence(f);
                 if (s) asks.set(s.start, { text: s.text, words: [] });
             }
@@ -360,9 +362,9 @@
         // Checked again: another text may have used the word since.
         const now = Date.now();
         const usable = found.filter((f) => f.icelandic && !Object.hasOwn(known, f.key)
-            && (!f.review || isDue(f.key, memory, now)));
+            && (!f.review || isDue(f.key, memory, now)) && !givesAway(f.key, memory, now));
         // A tap on a link can't show the English, so it stays visible there.
-        const chosen = choose(usable, seen, gap);
+        const chosen = choose(usable, seen, level.gap);
         const hide = recall && canHighlight && chosen.some((f) => f.review) && !opensLink(node);
         const result = render(added, chosen, hide);
         const fresh = result.marks.map((m) => ({ ...m, start: m.start + w.text.length, end: m.end + w.text.length }));
@@ -383,8 +385,10 @@
             seen[key] = (seen[key] || 0) + 1;
             unsaved[key] = (unsaved[key] || 0) + 1;
             // Remembered, unless it gets tapped. With its English shown it was no test: same step again.
-            if (hidden) remember(key, remembered(memory[key], now));
-            else if (review) remember(key, [memory[key]?.[0] || 0, now + DAY]);
+            if (hidden) {
+                tested.add(key);
+                remember(key, remembered(memory[key], now));
+            } else if (review) remember(key, [memory[key]?.[0] || 0, now + DAY]);
         }
         if (result.marks.length) saveSoon();
     }
@@ -691,7 +695,7 @@
             sites = s.weaveSites || {};
             wanted = s.weaveOff !== true;
             known = s.weaveKnown || {};
-            gap = GAPS[s.weaveLevel] || GAPS.normal;
+            level = LEVELS[s.weaveLevel] || LEVELS.normal;
             seen = s.weaveSeen || {};
             browser.storage.onChanged.addListener((changes, area) => {
                 if (area !== "local") return;
@@ -709,7 +713,7 @@
                     if (running) dropKnown();
                 }
                 if (changes.weaveLevel) {
-                    gap = GAPS[changes.weaveLevel.newValue] || GAPS.normal;
+                    level = LEVELS[changes.weaveLevel.newValue] || LEVELS.normal;
                     if (running) { stop(); start(); }
                 }
                 if (changes.weaveSites) { sites = changes.weaveSites.newValue || {}; sync(); }
@@ -730,5 +734,5 @@
     // For the popup, which may ask before allow() has loaded anything.
     const site = () => load().then(() => ({ host: location.hostname, on: siteOn() }));
 
-    TI.weave = { allow, original, plan, site, progress };
+    TI.weave = { allow, original, plan, site, progress, LEVELS };
 })();

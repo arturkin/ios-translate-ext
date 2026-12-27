@@ -122,11 +122,12 @@ try {
   const day = 86_400_000, house = "They bought the house from their landlord.";
   const review = (memory, now = 100 * day, seen = { house: 20 }) =>
     (weave.plan(house, seen, 330, { memory, now, hide: true }) || { text: null }).text;
-  eq("overexposed new word pauses", text(house, { house: 9 }), null);
   eq("new word keeps its English", review({}, 0, { house: 1 }), "They bought the hús (house) from their landlord.");
   eq("familiar word hides its English", review({}), "They bought the hús from their landlord.");
   eq("familiar word shows its English when hiding is off", text(house, { house: 20 }), "They bought the hús (house) from their landlord.");
-  eq("word waits for its next review", review({ house: [2, 101 * day] }), null);
+  eq("word that isn't due only shows with its English", review({ house: [2, 101 * day] }), "They bought the hús (house) from their landlord.");
+  eq("and gives way to a new one", (weave.plan("What about the house and water supply?", { house: 20, and: 5 }, 330,
+    { memory: { house: [2, 101 * day] }, now: 100 * day }) || {}).text, "What about the house and vatn (water) supply?");
   eq("word comes back when due", review({ house: [2, 99 * day] }), "They bought the hús from their landlord.");
   eq("word due for review goes before a new one",
     text("What about the house and water supply?", { house: 20 }), "What about the hús (house) and water supply?");
@@ -155,9 +156,10 @@ try {
   eq("a smaller gap gives more swaps, a bigger one fewer", swaps(6) > swaps(12) && swaps(12) > swaps(25), true);
   eq("a learned word is left alone", weave.plan("They bought the house from their landlord.", {}, 330, { known: { house: 1 } }), null);
 
-  const next = weaveWords[40];
-  const sentence = `They said that ${next.kind === "v" ? "to " : ""}${next.key} would matter there.`;
-  eq(`word 41 (${next.key}) is locked at first`, weave.plan(sentence, {}), null);
+  const next = weaveWords[weave.LEVELS.normal.start];
+  const sentence = `They xx xx ${next.kind === "v" ? "to " : ""}${next.key} xx xx.`;
+  eq(`the first locked word (${next.key}) stays English`, weave.plan(sentence, {}), null);
+  eq("'more' unlocks it", weave.plan(sentence, {}, undefined, weave.LEVELS.more) !== null, true);
   eq("a learned word unlocks another", weave.plan(sentence, {}, undefined, { known: { [weaveWords[0].key]: 1 } }) !== null, true);
   eq("and unlocks after 10 sightings", weave.plan(sentence, { [weaveWords[0].key]: 10 }) !== null, true);
 } catch (e) {
