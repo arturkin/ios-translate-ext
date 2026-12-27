@@ -10,6 +10,34 @@
     <h1>Translate Icelandic</h1>
 
     <label class="row">
+        <span>Mix Icelandic words into English<small id="progress"></small></span>
+        <input type="checkbox" id="weave">
+    </label>
+
+    <label class="row" id="siteRow" hidden>
+        <span>…on this site<small id="host"></small></span>
+        <input type="checkbox" id="site">
+    </label>
+
+    <label class="row">
+        <span>How many words<small id="usage"></small></span>
+        <select id="level">
+            <option value="fewer">Fewer</option>
+            <option value="normal">Normal</option>
+            <option value="more">More</option>
+        </select>
+    </label>
+
+    <label class="row">
+        <span>Test my memory<small>Hides the English of words you've seen often. Tap to see it.</small></span>
+        <input type="checkbox" id="recall">
+    </label>
+
+    <div class="row">
+        <a href="words.html" id="words">My words</a>
+    </div>
+
+    <label class="row">
         <span>Translate this page</span>
         <input type="checkbox" id="page">
     </label>

@@ -85,7 +85,7 @@ if (manifest) {
 console.log("referenced files exist in dist/:");
 if (manifest) {
     const refs = new Set();
-    for (const j of manifest.content_scripts?.flatMap((c) => c.js || []) || []) refs.add(j);
+    for (const j of manifest.content_scripts?.flatMap((c) => [...(c.js || []), ...(c.css || [])]) || []) refs.add(j);
     if (manifest.background?.service_worker) refs.add(manifest.background.service_worker);
     if (manifest.action?.default_popup) refs.add(manifest.action.default_popup);
     for (const v of Object.values(manifest.icons || {})) refs.add(v);

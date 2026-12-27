@@ -40,7 +40,12 @@
         // `error` is set when only the cached texts could be served; the others are "".
         translate: (texts, from = "is", to = "en") => request("translate", { texts, from, to }),
         // word -> { lemma, wordClass, forms, sourceUrl }
-        inflect: (word) => request("inflect", { word }),
+        // wordClass ("noun", "verb", "adjective") is optional and settles homographs.
+        inflect: (word, wordClass) => request("inflect", { word, wordClass }),
+        // [{ text, words: [{ at, english, kind }] }] -> { forms: [[string | null]], error? }
+        weave: (items) => request("weave", { items }),
+        // a mixed-in word in its dictionary form -> { meanings: string[] }
+        meanings: (kind, word) => request("meanings", { kind, word }),
         // -> { provider, hasKey, region }
         status: () => request("status", {}),
     };

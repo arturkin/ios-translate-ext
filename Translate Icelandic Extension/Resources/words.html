@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>My Icelandic words</title>
+    <link rel="stylesheet" href="words.css">
+    <script src="weaveWordsMore.js"></script>
+    <script src="weaveWords.js"></script>
+    <script src="weaver.js"></script>
+    <script type="module" src="words.js"></script>
+</head>
+<body>
+    <h1>My Icelandic words</h1>
+    <div class="tools">
+        <input type="search" id="search" placeholder="Search" aria-label="Search">
+        <select id="filter" aria-label="Show">
+            <option value="all">All</option>
+            <option value="new">New</option>
+            <option value="review">In review</option>
+            <option value="learned">Learned</option>
+        </select>
+        <button type="button" id="export">Export for Anki</button>
+    </div>
+    <p id="summary" role="status"></p>
+    <ul id="list"></ul>
+</body>
+</html>

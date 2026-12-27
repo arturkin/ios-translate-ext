@@ -16,6 +16,23 @@ struct AzureTranslationProvider: TranslationProvider {
     private static let endpoint = "https://api.cognitive.microsofttranslator.com/translate"
 
     func translate(_ texts: [String], from: String, to: String) async throws -> [String] {
+        try await request(texts, from: from, to: to).map { ($0["text"] as? String) ?? "" }
+    }
+
+    /// English sentences → Icelandic text plus Azure's word alignment ("0:2-0:3 4:8-5:9").
+    func align(_ texts: [String]) async throws -> [[String: String]] {
+        try await request(texts, from: "en", to: "is", alignment: true).map {
+            [
+                "text": ($0["text"] as? String) ?? "",
+                "proj": (($0["alignment"] as? [String: Any])?["proj"] as? String) ?? "",
+            ]
+        }
+    }
+
+    /// The first translation object for each text, aligned to the input order.
+    private func request(
+        _ texts: [String], from: String, to: String, alignment: Bool = false
+    ) async throws -> [[String: Any]] {
         guard !texts.isEmpty else { return [] }
 
         var comps = URLComponents(string: Self.endpoint)!
@@ -24,6 +41,7 @@ struct AzureTranslationProvider: TranslationProvider {
             URLQueryItem(name: "from", value: from),
             URLQueryItem(name: "to", value: to),
         ]
+        if alignment { comps.queryItems?.append(URLQueryItem(name: "includeAlignment", value: "true")) }
 
         var req = URLRequest(url: comps.url!)
         req.httpMethod = "POST"
@@ -48,9 +66,6 @@ struct AzureTranslationProvider: TranslationProvider {
         guard let arr = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
             throw TranslationError.badResponse
         }
-        return arr.map { item in
-            let translations = item["translations"] as? [[String: Any]]
-            return (translations?.first?["text"] as? String) ?? ""
-        }
+        return arr.map { ($0["translations"] as? [[String: Any]])?.first ?? [:] }
     }
 }

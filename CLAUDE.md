@@ -30,8 +30,12 @@ Translate Icelandic Extension/
   Resources/                             Web extension (FLAT — see "Resource layout")
     manifest.json
     messaging.js icelandic.js ui.js pageTranslator.js wordLookup.js content.js  (content scripts, in order)
+    weaveWordsMore.js weaveWords.js weaver.js weaver.css   Mixes Icelandic words into English pages
+    weaveContext.js weaveForms.json weaveMeanings.json   Background side of it: the form that fits the
+                                         sentence, and the meanings on the card (both JSONs generated)
     background.js                        Service worker: router + cache + native bridge
     popup.html/js/css                    Toolbar quick toggles + backend status
+    words.html/js/css                    "My words": every word met, search, un-learn, Anki export
     images/  _locales/                   Folder references (preserved verbatim)
 
 chrome/                                  Desktop-Chrome build (Chromium: Edge/Brave/Opera too)
@@ -45,7 +49,33 @@ chrome/                                  Desktop-Chrome build (Chromium: Edge/Br
   vendor/browser-polyfill.min.js         Mozilla webextension-polyfill (MPL-2.0), vendored
   dist/                                  Build output (gitignored) — load this unpacked
 scripts/build-chrome.mjs                 Assembles chrome/dist/ from Resources/ + chrome/src/
+scripts/build-words.mjs                  Validates the vocabulary, generates weaveWordsMore.js + words-evidence.tsv
+scripts/words-exclude.txt                Words the generator must leave out
 ```
+
+## Word mixing (`weaver.js`)
+
+- On English pages (top frame only) a few words become `húsið (house)`. `content.js` `syncWeave()`
+  turns it off on Icelandic pages and during page translation, since the two would undo each other.
+- **Never show a form the sentence doesn't call for.** Words that never change (`og`, `ekki`) are
+  swapped locally. The others go to the background with their whole sentence (`weave` message);
+  Azure's word alignment gives the form, and `weaveContext.js` (shared by both backgrounds) accepts it
+  only if `weaveForms.json` (from BÍN) lists it for the validated word and number. No key, no quota or
+  no match: the word stays English.
+- **This sends what the user reads to Azure.** Keep mail and chat hosts in `PRIVATE` (`weaver.js`),
+  keep the sentence cache in `storage.session` only, and update `docs/PRIVACY.md` + `privacy.html`
+  when this changes. `MONTHLY_CHARS` leaves part of the free quota for page translation.
+- **Never ship an unconfirmed word.** Edit `weaveWords.js` (hand-picked) or `words-exclude.txt`, then
+  run `scripts/build-words.mjs` (sources are listed in its header, ~200 MB, not in the repo). It
+  requires the form in BÍN and two confirmations of the meaning. `check_js.mjs` fails on any word
+  missing from `words-evidence.tsv`.
+- Words unlock with use (`START`, `UNLOCK_EVERY`) and the least-seen goes first. After `REVIEW_AT`
+  sightings a word is only used when due (`REVIEW_DAYS`) and shown without its English, except in
+  links, where a tap can't reveal it. Reading past it counts as remembered, a tap as forgotten.
+- Phrases are listed in `weaveWords.js` (`PHRASES`), only ones that never change form.
+- State is in `storage.local`, followed live by all tabs and shown on `words.html`: `weaveSeen`
+  (counts), `weaveMemory` (word → [step, next review]), `weaveKnown` (marked as learned), `weaveRecallOff`, `weaveOff`, `weaveLevel`, `weaveSites` (popup), `weaveUsage` (characters sent this month).
+- Swaps change Text-node values only; the underline is a CSS custom highlight, so no elements are added.
 
 ## How it fits together
 
@@ -60,7 +90,10 @@ scripts/build-chrome.mjs                 Assembles chrome/dist/ from Resources/ 
 - **Message protocol** (`{ type, payload }` → `{ ok, ... }`):
   - `translate` `{texts,from,to}` → `{ok, translations:[String], error?}` (`error`: only the cached
     texts could be served, the rest are `""`)
-  - `inflect` `{word}` → `{ok, lemma, wordClass, forms:[{label, form}], sourceUrl}`
+  - `inflect` `{word, wordClass?}` → `{ok, lemma, wordClass, forms:[{label, form}], sourceUrl}`
+  - `weave` `{items:[{text, words:[{at, english, kind}]}]}` → `{ok, forms:[[String|null]], error?}`
+    (background only; it calls the native `align` `{texts}` → `{ok, results:[{text, proj}]}`)
+  - `meanings` `{kind, word}` → `{ok, meanings:[String]}` (background only, from `weaveMeanings.json`)
   - `status` → `{ok, provider, hasKey, region, useWiktionary, useBin, tapToTranslate, autoTranslate}`
     (`useWiktionary` is a legacy key name — it now gates the **Glosbe** dictionary link, not Wiktionary.)
   - On failure: `{ ok: false, error }` (JS rejects).
@@ -82,7 +115,7 @@ scripts/build-chrome.mjs                 Assembles chrome/dist/ from Resources/ 
   may fetch cross-origin via `host_permissions` — no CORS, no native app.
 - **Don't fork the content scripts.** Edit them in `Resources/` and rebuild; `scripts/build-chrome.mjs`
   copies them into `chrome/dist/`. The only build-time transform is injecting the polyfill `<script>`
-  into `popup.html`.
+  into `popup.html` and `words.html`.
 - **`webextension-polyfill` is required**, not cosmetic: Chrome exposes `chrome.*` (not `browser.*`)
   and — unlike Safari — a Chrome `onMessage` listener that *returns a Promise* does **not** reply.
   The polyfill provides `browser.*` and the promise-returning-listener behaviour the shared code

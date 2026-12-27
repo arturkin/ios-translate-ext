@@ -14,7 +14,8 @@ enum MessageRouter {
         do {
             switch type {
             case "translate": return try await translate(payload)
-            case "inflect":   return try await InflectionService.inflect(word(payload))
+            case "align":     return try await align(payload)
+            case "inflect":   return try await InflectionService.inflect(word(payload), wordClassHint: payload["wordClass"] as? String)
             case "status":    return status()
             default:          return ["ok": false, "error": "unknown message type: \(type)"]
             }
@@ -42,18 +43,23 @@ enum MessageRouter {
     private static var configuredKey: String? { SharedStore.azureKey ?? infoValue("AzureKey") }
     private static var configuredRegion: String? { SharedStore.azureRegion ?? infoValue("AzureRegion") }
 
+    /// Azure, when it is the chosen backend and has a key.
+    private static var azure: AzureTranslationProvider? {
+        guard SharedStore.provider == "azure", let key = configuredKey else { return nil }
+        return AzureTranslationProvider(key: key, region: configuredRegion)
+    }
+
+    private static func align(_ p: [String: Any]) async throws -> [String: Any] {
+        guard let azure else { throw TranslationError.rejected("Needs an Azure key.") }
+        return ["ok": true, "results": try await azure.align((p["texts"] as? [String]) ?? [])]
+    }
+
     private static func translate(_ p: [String: Any]) async throws -> [String: Any] {
         let texts = (p["texts"] as? [String]) ?? []
         let from = (p["from"] as? String) ?? "is"
         let to = (p["to"] as? String) ?? "en"
 
-        let provider: TranslationProvider
-        if SharedStore.provider == "azure", let key = configuredKey {
-            provider = AzureTranslationProvider(key: key, region: configuredRegion)
-        } else {
-            provider = FallbackTranslationProvider()
-        }
-
+        let provider: TranslationProvider = azure ?? FallbackTranslationProvider()
         let translations = try await provider.translate(texts, from: from, to: to)
         return ["ok": true, "translations": translations]
     }
