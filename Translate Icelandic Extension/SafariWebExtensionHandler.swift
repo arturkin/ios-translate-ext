@@ -15,15 +15,8 @@ class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
 
     func beginRequest(with context: NSExtensionContext) {
         let item = context.inputItems.first as? NSExtensionItem
-
-        let message: Any?
-        if #available(iOS 15.0, macOS 11.0, *) {
-            message = item?.userInfo?[SFExtensionMessageKey]
-        } else {
-            message = item?.userInfo?["message"]
-        }
-
-        guard let dict = message as? [String: Any], let type = dict["type"] as? String else {
+        guard let dict = item?.userInfo?[SFExtensionMessageKey] as? [String: Any],
+              let type = dict["type"] as? String else {
             os_log(.error, "TranslateIcelandic: malformed native message")
             complete(context, ["ok": false, "error": "malformed message"])
             return
@@ -38,11 +31,7 @@ class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
 
     private func complete(_ context: NSExtensionContext, _ body: [String: Any]) {
         let response = NSExtensionItem()
-        if #available(iOS 15.0, macOS 11.0, *) {
-            response.userInfo = [SFExtensionMessageKey: body]
-        } else {
-            response.userInfo = ["message": body]
-        }
+        response.userInfo = [SFExtensionMessageKey: body]
         context.completeRequest(returningItems: [response], completionHandler: nil)
     }
 }

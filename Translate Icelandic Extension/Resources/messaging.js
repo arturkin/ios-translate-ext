@@ -36,9 +36,9 @@
     }
 
     TI.bg = {
-        // texts: string[] -> string[] (aligned to input order)
-        translate: (texts, from = "is", to = "en") =>
-            request("translate", { texts, from, to }).then((r) => r.translations),
+        // texts: string[] -> { translations: string[] (aligned to input order), error? }
+        // `error` is set when only the cached texts could be served; the others are "".
+        translate: (texts, from = "is", to = "en") => request("translate", { texts, from, to }),
         // word -> { lemma, wordClass, forms, sourceUrl }
         inflect: (word) => request("inflect", { word }),
         // -> { provider, hasKey, region }

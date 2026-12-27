@@ -47,7 +47,7 @@ SafariWebExtensionHandler.swift → MessageRouter
 
 The **host app** is a small SwiftUI settings screen: enter the Azure key/region, choose the
 backend, toggle features, and read the steps to enable the extension. Settings are stored in the
-App Group `group.arturkin.Translate-Icelandic`, which the extension reads.
+App Group `group.arturkin.Translate-Icelandic-ios`, which the extension reads.
 
 ## Setup
 
@@ -87,7 +87,7 @@ app still takes precedence. Rebuild after editing.
 1. Open `Translate Icelandic.xcodeproj` in Xcode.
 2. Select your team (**Signing & Capabilities** → Team) for both the **Translate Icelandic** and
    **Translate Icelandic Extension** targets. Both already declare the App Group
-   `group.arturkin.Translate-Icelandic`.
+   `group.arturkin.Translate-Icelandic-ios`.
 3. Pick your iPhone (iOS 18+) as the run destination and **Run**.
 4. In the app: paste the Azure **Key** + **Region**, tap **Save**, then **Test connection**
    (expect `✓ Halló → Hello`).

@@ -34,6 +34,18 @@ else
   echo "  node not found — skipping (install Node to build/validate the Chrome extension)"
 fi
 
+hr "1c. End-to-end (real extension in Chromium, mocked APIs)"
+if command -v node >/dev/null 2>&1; then
+  node "scripts/qa/e2e_chrome.mjs" || FAIL=1
+else
+  echo "  node not found — skipping"
+fi
+if cmp -s "Translate Icelandic/SharedStore.swift" "Translate Icelandic Extension/Shared/SharedStore.swift"; then
+  echo "  ✓ SharedStore.swift copies are identical"
+else
+  echo "  ✗ SharedStore.swift copies differ — keep both targets in sync"; FAIL=1
+fi
+
 hr "2. Config validity (plists, entitlements, JSON)"
 CFG_OK=1
 for p in "Translate Icelandic/Info.plist" \

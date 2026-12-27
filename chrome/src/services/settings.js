@@ -19,8 +19,12 @@ export function getSettings() {
     return { ...DEFAULTS, ...CONFIG };
 }
 
-export function hasAzureKey() {
+function hasAzureKey() {
     return typeof CONFIG.azureKey === "string" && CONFIG.azureKey.trim() !== "";
+}
+
+export function usesAzure() {
+    return hasAzureKey() && getSettings().provider === "azure";
 }
 
 // Shape mirrors the native `status` response the content scripts already consume.

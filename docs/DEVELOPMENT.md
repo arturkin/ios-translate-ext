@@ -156,7 +156,7 @@ AZURE_TRANSLATOR_KEY=… AZURE_TRANSLATOR_REGION=… ./scripts/qa.sh   # also ex
 
 What runs: `check_js.mjs` (detector + JS syntax), `check_chrome.mjs` (builds `chrome/dist/`,
 validates the MV3 manifest / `host_permissions` / referenced files / ESM syntax), plist+JSON
-validity, `check_apis.py` (live MyMemory/Wiktionary/BÍN, Azure when keyed), then the Xcode build and
+validity, `e2e_chrome.mjs` (the real extension in Chromium), `check_apis.py` (live MyMemory/Wiktionary/BÍN, Azure when keyed), then the Xcode build and
 unit tests. Device-only checks (rendering, real touch gestures, Facebook's feed) are the manual
 checklist in [`QA.md`](QA.md) — run that before shipping a Safari build.
 

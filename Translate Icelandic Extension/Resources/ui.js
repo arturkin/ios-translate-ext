@@ -41,10 +41,6 @@
         .section { border-top: 1px solid rgba(0,0,0,.08); padding-top: 8px; margin-top: 8px; }
         .section h4 { margin: 0 0 6px; font-size: 12px; letter-spacing: .04em;
             text-transform: uppercase; color: #8e8e93; font-weight: 600; }
-        .def { margin: 0 0 8px; }
-        .def .pos { font-style: italic; color: #8e8e93; margin-right: 4px; }
-        ol.defs { margin: 4px 0 0; padding-left: 20px; }
-        ol.defs li { margin: 0 0 3px; }
         table.infl { border-collapse: collapse; width: 100%; font-size: 13px; }
         table.infl th, table.infl td { border: 1px solid rgba(0,0,0,.1);
             padding: 3px 6px; text-align: left; }
@@ -111,7 +107,7 @@
     `;
 
     let host, shadow, card, body, visible = false, gen = 0;
-    let fab = null, fabState = false, fabBase = false, fabOnToggle = null;
+    let fab = null, fabIcon = null, fabState = false, fabOnToggle = null;
     let chip = null, chipShown = false, chipTap = null;
 
     function ensure() {
@@ -123,54 +119,52 @@
         shadow.appendChild(style);
         card = document.createElement("div");
         card.className = "card";
+        card.setAttribute("role", "dialog");
+        card.setAttribute("aria-label", "Icelandic look-up");
         card.style.display = "none";
         shadow.appendChild(card);
         document.documentElement.appendChild(host);
 
         document.addEventListener("pointerdown", onOutside, true);
-        document.addEventListener("keydown", (e) => { if (e.key === "Escape") hide(); }, true);
+        document.addEventListener("keydown", (e) => { if (e.key === "Escape") dismiss(); }, true);
         window.addEventListener("scroll", onScroll, true);
-        window.addEventListener("resize", onResize, true);
-    }
-
-    function onOutside(e) {
-        if (!visible) return;
-        const path = e.composedPath ? e.composedPath() : [];
-        if (path.includes(host)) return;
-        hide();
+        window.addEventListener("resize", dismiss, true);
     }
 
     // Whether an event originated inside our own shadow UI.
     function ownsEvent(e) {
-        if (!host) return false;
-        const path = e.composedPath ? e.composedPath() : [];
-        return path.includes(host);
+        return e.composedPath().includes(host);
+    }
+
+    function onOutside(e) {
+        if (visible && !ownsEvent(e)) hide();
     }
 
     // Hide when the underlying page scrolls, but NOT when the user scrolls inside
     // our own popover — in that case the event path runs through our host/card.
     function onScroll(e) {
-        if (!visible && !chipShown) return;    // nothing transient on screen → cheap exit
-        if (ownsEvent(e)) return;
+        if ((visible || chipShown) && !ownsEvent(e)) dismiss();
+    }
+
+    // Take down everything transient: the popover and the selection chip.
+    function dismiss() {
         hide();
         clearSelection();
     }
 
-    function onResize() {
-        hide();
-        clearSelection();
+    // Center `el` horizontally on `rect`, kept `margin` px inside the viewport.
+    function moveTo(el, rect, top, margin) {
+        const left = rect.left + rect.width / 2 - el.offsetWidth / 2;
+        const maxLeft = window.innerWidth - el.offsetWidth - margin;
+        el.style.left = Math.max(margin, Math.min(left, maxLeft)) + "px";
+        el.style.top = top + "px";
     }
 
     function place(rect) {
-        const m = 8, vw = window.innerWidth, vh = window.innerHeight;
-        const w = card.offsetWidth, h = card.offsetHeight;
-        let left = rect.left + rect.width / 2 - w / 2;
-        left = Math.max(m, Math.min(left, vw - w - m));
+        const m = 8, h = card.offsetHeight;
         let top = rect.bottom + m;
-        if (top + h > vh - m) top = rect.top - h - m;
-        if (top < m) top = m;
-        card.style.left = left + "px";
-        card.style.top = top + "px";
+        if (top + h > window.innerHeight - m) top = rect.top - h - m;
+        moveTo(card, rect, Math.max(m, top), m);
     }
 
     // Open (or reuse) the popover anchored to `rect`. Returns the scrollable body
@@ -212,61 +206,40 @@
     }
 
     // --- Floating button -------------------------------------------------------
-    // One control: the page-translate button normally, expanding into a
-    // "Translate selection" pill while Icelandic text is selected.
+    // The page-translate button. Created only on pages that call showFab().
 
-    function ensureFabEl() {
-        if (fab) return;
-        fab = document.createElement("button");
-        fab.className = "fab";
-        fab.type = "button";
-        fab.addEventListener("click", onFabClick);
-        shadow.appendChild(fab);
-    }
-
-    function onFabClick(e) {
-        e.preventDefault();
-        e.stopPropagation();
-        fabState = !fabState;
-        renderFab();
-        if (fabOnToggle) fabOnToggle(fabState);
-    }
-
-    function renderFab() {
-        if (!fab) return;
-        fab.innerHTML = "";
-        const ic = document.createElement("span");
-        ic.className = "fab-ic";
-        fab.classList.toggle("on", fabState);
-        ic.textContent = fabState ? "↩" : "🇮🇸"; // ↩ : 🇮🇸
-        fab.appendChild(ic);
-        const label = fabState ? "Show original" : "Translate page";
-        fab.setAttribute("aria-label", label);
-        fab.title = label;
-        fab.setAttribute("aria-pressed", String(fabState));
-    }
-
-    // Display the page-translate button only when the page is translatable.
-    function refreshFab() {
-        ensureFabEl();
-        fab.style.display = fabBase ? "flex" : "none";
-        if (fabBase) renderFab();
-    }
-
-    // Show the page-translate button. `onToggle(on)` fires on each page tap.
+    // `onToggle(on)` fires on each tap.
     function showFab(onToggle) {
         ensure();
+        if (!fab) {
+            fab = document.createElement("button");
+            fab.type = "button";
+            fab.className = "fab";
+            fabIcon = document.createElement("span");
+            fabIcon.className = "fab-ic";
+            fab.appendChild(fabIcon);
+            fab.addEventListener("click", (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setFabState(!fabState);
+                fabOnToggle(fabState);
+            });
+            shadow.appendChild(fab);
+        }
         fabOnToggle = onToggle;
-        fabBase = true;
-        refreshFab();
+        setFabState(fabState);
     }
 
-    function hideFab() {
-        fabBase = false;
-        refreshFab();
+    function setFabState(on) {
+        fabState = on;
+        if (!fab) return;
+        const label = on ? "Show original" : "Translate page";
+        fab.classList.toggle("on", on);
+        fabIcon.textContent = on ? "↩" : "🇮🇸";
+        fab.title = label;
+        fab.setAttribute("aria-label", label);
+        fab.setAttribute("aria-pressed", String(on));
     }
-
-    function setFabState(on) { fabState = !!on; refreshFab(); }
 
     // --- selection "Look up" chip --------------------------------------------
     // Anchored just above the current selection; tapping it opens the look-up. Kept
@@ -292,15 +265,11 @@
     }
 
     function placeChip(rect) {
-        const m = 6, vw = window.innerWidth, vh = window.innerHeight;
-        const w = chip.offsetWidth, h = chip.offsetHeight;
-        let left = rect.left + rect.width / 2 - w / 2;
-        left = Math.max(m, Math.min(left, vw - w - m));
+        const m = 6, h = chip.offsetHeight, vh = window.innerHeight;
         let top = rect.top - h - m;            // prefer just above the selection
         if (top < m) top = rect.bottom + m;    // no room above → place below it
         if (top + h > vh - m) top = Math.max(m, vh - h - m);
-        chip.style.left = left + "px";
-        chip.style.top = top + "px";
+        moveTo(chip, rect, top, m);
     }
 
     // Show the chip for the current selection `rect`. `label` is the button text;
@@ -344,8 +313,8 @@
     }
 
     TI.ui = {
-        open, hide, toast, spinner, ownsEvent,
-        showFab, hideFab, setFabState,
+        open, hide, toast, spinner,
+        showFab, setFabState,
         showSelectionChip, clearSelection,
         get visible() { return visible; },
     };

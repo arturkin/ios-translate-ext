@@ -11,7 +11,7 @@ import "./browser-polyfill.min.js"; // sets globalThis.browser (promise-based br
 import { azureTranslate } from "./services/azure.js";
 import { myMemoryTranslate } from "./services/mymemory.js";
 import { binInflect } from "./services/inflection.js";
-import { getSettings, hasAzureKey, statusResponse } from "./services/settings.js";
+import { getSettings, statusResponse, usesAzure } from "./services/settings.js";
 
 const CACHE_KEY = "trcache";
 const CACHE_MAX = 3000;
@@ -43,8 +43,8 @@ function saveCacheSoon() {
 const ck = (from, to, text) => from + "\n" + to + "\n" + text;
 
 // The seam: translate via the configured backend (Azure when a key is baked, else MyMemory).
-async function translateTexts(texts, from, to) {
-    return hasAzureKey()
+function translateTexts(texts, from, to) {
+    return usesAzure()
         ? azureTranslate(texts, from, to, getSettings())
         : myMemoryTranslate(texts, from, to);
 }
@@ -62,6 +62,7 @@ async function doTranslate(p) {
         else needIdx.push(i);
     });
 
+    let error;
     if (needIdx.length) {
         const uniq = [];
         const seen = new Set();
@@ -69,7 +70,13 @@ async function doTranslate(p) {
             const t = texts[i];
             if (!seen.has(t)) { seen.add(t); uniq.push(t); }
         }
-        const translated = await translateTexts(uniq, from, to);
+        let translated = [];
+        try {
+            translated = await translateTexts(uniq, from, to);
+        } catch (e) {
+            if (needIdx.length === texts.length) throw e;
+            error = e.message; // still return the cached part, with "" for the rest
+        }
         uniq.forEach((t, k) => {
             const tr = translated[k];
             // Only cache real translations — never an empty string (a parse miss or
@@ -79,10 +86,10 @@ async function doTranslate(p) {
         saveCacheSoon();
         for (const i of needIdx) {
             const v = trCache.get(ck(from, to, texts[i]));
-            out[i] = (v !== undefined) ? v : texts[i]; // fall back to source on miss
+            out[i] = (v !== undefined) ? v : (error ? "" : texts[i]); // fall back to source on miss
         }
     }
-    return { ok: true, translations: out };
+    return { ok: true, translations: out, error };
 }
 
 async function cached(map, key, fn, worthCaching) {

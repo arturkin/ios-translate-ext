@@ -1,4 +1,4 @@
-// icelandic.js — language heuristics and word segmentation.
+// icelandic.js — language heuristics.
 //
 // We translate Icelandic, not English, so before sending text to the (metered)
 // translation API we cheaply guess whether a string is likely Icelandic. This is
@@ -13,7 +13,7 @@
     // þ, ð, æ almost never occur in English — their presence is a strong signal.
     const STRONG = /[þðæÞÐÆ]/;
     const ACCENTED = /[áéíóúýöÁÉÍÓÚÝÖ]/g;
-    const IS_LETTER = /[a-záéíóúýöþðæA-ZÁÉÍÓÚÝÖÞÐÆ]/;
+    const LETTER = /[a-záéíóúýöþðæ]/gi;
 
     // High-frequency Icelandic function words. A couple of these in a sentence is
     // a reliable tell even without special characters.
@@ -29,15 +29,18 @@
         return text.toLowerCase().split(/[^a-záéíóúýöþðæ]+/).filter(Boolean);
     }
 
+    // At least two letters: excludes numbers, punctuation and lone initials.
+    function isWordLike(text) {
+        return (text.match(LETTER) || []).length >= 2;
+    }
+
     // Returns true when a SHORT string (a tapped word, a selection, one text node)
     // looks like Icelandic worth translating. Deliberately sensitive: a single þ/ð/æ
     // in a short string is a strong tell. Used per-node by the page translator and on
     // the selection chip — NOT for deciding whether a whole page is Icelandic (that is
     // isLikelyIcelandicPage, which needs a density of signal, not mere presence).
     function isLikelyIcelandic(text) {
-        if (!text) return false;
-        const letters = (text.match(/[a-záéíóúýöþðæA-ZÁÉÍÓÚÝÖÞÐÆ]/g) || []).length;
-        if (letters < 2) return false;
+        if (!text || !isWordLike(text)) return false;
         if (STRONG.test(text)) return true;
 
         const ws = words(text);
@@ -87,42 +90,5 @@
         return false;
     }
 
-    // Locale-aware word segmentation, used to find the word under a tap. Falls back
-    // to a regex split where Intl.Segmenter is unavailable.
-    let segmenter = null;
-    function getSegmenter() {
-        if (segmenter !== null) return segmenter;
-        try {
-            segmenter = new Intl.Segmenter("is", { granularity: "word" });
-        } catch (_) {
-            segmenter = false;
-        }
-        return segmenter;
-    }
-
-    // Given a text string and a character offset, return the word (and its bounds)
-    // that contains that offset, or null.
-    function wordAt(text, offset) {
-        if (!text) return null;
-        const seg = getSegmenter();
-        if (seg) {
-            for (const s of seg.segment(text)) {
-                if (!s.isWordLike) continue;
-                const start = s.index;
-                const end = s.index + s.segment.length;
-                if (offset >= start && offset <= end) {
-                    return { word: s.segment, start, end };
-                }
-            }
-            return null;
-        }
-        // Fallback: expand around the offset over letter characters.
-        let start = offset, end = offset;
-        while (start > 0 && IS_LETTER.test(text[start - 1])) start--;
-        while (end < text.length && IS_LETTER.test(text[end])) end++;
-        if (end <= start) return null;
-        return { word: text.slice(start, end), start, end };
-    }
-
-    TI.ice = { isLikelyIcelandic, isLikelyIcelandicPage, wordAt };
+    TI.ice = { isLikelyIcelandic, isLikelyIcelandicPage, isWordLike };
 })();
