@@ -235,7 +235,7 @@
         if (!fab) return;
         const label = on ? "Show original" : "Translate page";
         fab.classList.toggle("on", on);
-        fabIcon.textContent = on ? "↩" : "🇮🇸";
+        fabIcon.textContent = on ? "↩\uFE0E" : "🇮🇸"; // FE0E: iOS would draw the arrow as an emoji
         fab.title = label;
         fab.setAttribute("aria-label", label);
         fab.setAttribute("aria-pressed", String(on));
