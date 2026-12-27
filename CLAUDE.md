@@ -69,7 +69,9 @@ scripts/words-exclude.txt                Words the generator must leave out
   run `scripts/build-words.mjs` (sources are listed in its header, ~200 MB, not in the repo). It
   requires the form in BÍN and two confirmations of the meaning. `check_js.mjs` fails on any word
   missing from `words-evidence.tsv`.
-- Words unlock with use (`LEVELS.start`, `UNLOCK_EVERY`) and the least-seen goes first. After `REVIEW_AT`
+- The amount is a quota per sentence (`LEVELS`, named in the popup). Sentences with too few unlocked
+  words borrow locked ones, so the quota is met.
+- Words unlock with use (`START`, `UNLOCK_EVERY`) and the least-seen goes first. After `REVIEW_AT`
   sightings a word is tested when due (`REVIEW_DAYS`): shown without its English, except in links,
   where a tap can't reveal it. Reading past it counts as remembered, a tap as forgotten. Until it is
   due it only fills gaps, with its English; without that, swaps would die out as words get familiar.

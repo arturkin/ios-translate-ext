@@ -115,6 +115,7 @@ try {
   eq("'be' as a helper verb", text("I'd hate for that machine to be looking at me like that."), null);
   eq("weekday",text("They said that the vote is Monday."), "They said that the vote is mánudagur (Monday).");
   eq("too short", text("The house and garden"), null);
+  eq("short piece of a paragraph", weave.plan("The house and garden", {}, 330, { context: "The house and garden of the old farm." })?.marks.length, 1);
   eq("not English", text("Das ist ein Hand und Wind Problem hier"), null);
   eq("least-seen word wins", text("What about the house and water supply?", { house: 5, and: 5 }),
     "What about the house and vatn (water) supply?");
@@ -148,18 +149,25 @@ try {
 
   const long = "They said the house has water, food, money, friends and music for the week. ".repeat(6);
   const { marks, text: woven } = weave.plan(long, {}, Infinity);
-  eq("density: at most one word in twelve", marks.length <= Math.ceil(long.split(" ").length / 12), true);
+  eq("one swap per sentence", marks.length, 6);
   eq("no word twice in one text", new Set(marks.map((m) => m.key)).size, marks.length);
   eq("marks cover the Icelandic words", marks.every((m) => woven.slice(m.end, m.end + 2) === " ("), true);
 
-  const swaps = (gap) => weave.plan(long, {}, Infinity, { gap }).marks.length;
-  eq("a smaller gap gives more swaps, a bigger one fewer", swaps(6) > swaps(12) && swaps(12) > swaps(25), true);
+  const pair = "They said the house has water and food for the week. ";
+  const swaps = (level, s) => (weave.plan(s, {}, Infinity, { level: weave.LEVELS[level] }) || { marks: [] }).marks.length;
+  eq("swaps in one sentence, by level", ["normal", "more"].map((l) => swaps(l, pair)), [1, 2]);
+  eq("'fewer' takes every other sentence", swaps("fewer", long), 3);
+  eq("'fewer' also skips texts of one sentence", swaps("fewer", pair) + swaps("fewer", pair + " "), 1);
+  eq("'most' gives the most", swaps("most", long) > swaps("normal", long), true);
   eq("a learned word is left alone", weave.plan("They bought the house from their landlord.", {}, 330, { known: { house: 1 } }), null);
 
-  const next = weaveWords[weave.LEVELS.normal.start];
+  const next = weaveWords[400];
   const sentence = `They xx xx ${next.kind === "v" ? "to " : ""}${next.key} xx xx.`;
   eq(`the first locked word (${next.key}) stays English`, weave.plan(sentence, {}), null);
-  eq("'more' unlocks it", weave.plan(sentence, {}, undefined, weave.LEVELS.more) !== null, true);
+  eq("unless the sentence has no other", weave.plan(sentence, {}, undefined, { borrow: true }) !== null, true);
+  eq("an unlocked word goes before a borrowed one",
+    weave.plan("What about the house and water supply?", { house: 5, and: 9 }, weaveWords.findIndex((w) => w.key === "house") + 1, { borrow: true })
+      .marks.map((m) => m.key), ["house"]);
   eq("a learned word unlocks another", weave.plan(sentence, {}, undefined, { known: { [weaveWords[0].key]: 1 } }) !== null, true);
   eq("and unlocks after 10 sightings", weave.plan(sentence, { [weaveWords[0].key]: 10 }) !== null, true);
 } catch (e) {
@@ -184,6 +192,18 @@ try {
   eq("verb: only the infinitive", [arrive("koma"), arrive("kom")], ["koma", null]);
   eq("infinitive listed first", Object.keys(table).filter((k) => k.startsWith("v ")
     && !confirmed.has(`v\t${k.slice(2)}\t${table[k].split("|")[0]}`)), []);
+  const loose = (text, proj, kind = "n") => pickForm({ text, proj }, { at: 4, english: "house", kind }, table["n house"]);
+  eq("word Azure left unaligned", loose("Gamla húsið brann.", "0:2-0:4"), "húsið");
+  eq("unless the form belongs to another word", loose("Gamla húsið brann.", "0:2-6:10"), null);
+  eq("or there are two of them", loose("Húsið er húsið.", "0:2-6:7"), null);
+  eq("or ours was aligned to something else", loose("Heimilið er húsið.", "4:8-0:7"), null);
+  eq("or it is a verb", loose("Gamla húsið brann.", "0:2-0:4", "v"), null);
+  eq("noun that Azure gave to its article", pickForm({ text: "Ég meina, gögnin hljóta að koma einhvers staðar frá.",
+    proj: "0:0-0:1 2:5-3:7 6:6-8:8 8:10-10:15 17:19-17:22" }, { at: 12, english: "data", kind: "n" }, table["n data"],
+    "I mean, the data has to come from somewhere."), "gögnin");
+  eq("but not to the article of another noun", pickForm({ text: "Húsið er við hús.", proj: "0:2-0:4" },
+    { at: 21, english: "house", kind: "n" }, table["n house"], "The one there is his house."), null);
+  eq("nor a part of a compound", loose("Gamla Airbnb-húsið brann.", "0:2-0:4"), null);
   eq("no alignment", pickForm({ text: "húsið", proj: "" }, { at: 0, english: "house" }, table["n house"]), null);
 } catch (e) {
   bad("weaveContext.js: " + e.message);

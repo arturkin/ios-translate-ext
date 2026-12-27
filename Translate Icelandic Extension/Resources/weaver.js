@@ -3,8 +3,8 @@
 //
 // Words that never change ("og", "ekki") are swapped right here. For the rest the form depends on
 // the sentence, so the background asks Azure (weaveContext.js); without an answer they stay English.
-// The list unlocks gradually, because repetition is what teaches: LEVELS.start words at first,
-// then one more per UNLOCK_EVERY sightings. A word seen REVIEW_AT times comes back at growing
+// The list unlocks gradually, because repetition is what teaches: START words at first, then one
+// more per UNLOCK_EVERY sightings. A sentence with too few of them borrows locked ones. A word seen REVIEW_AT times comes back at growing
 // intervals and without its English: "a new hús". A tap shows the English and starts it over.
 //
 // Like pageTranslator.js we only rewrite Text-node values, never markup, and keep
@@ -19,11 +19,17 @@
     const REVIEW_DAYS = [0, 1, 3, 7, 16, 35, 80];
     const DAY = 86_400_000;
     const FORGOTTEN_MS = 10 * 60_000;
-    // gap: at least this many words between two swaps. start: words unlocked from the beginning.
-    // Both matter: with few words unlocked, most sentences hold none of them.
-    const LEVELS = { fewer: { gap: 25, start: 100 }, normal: { gap: 9, start: 400 }, more: { gap: 5, start: 1000 } };
+    const START = 400;         // words unlocked from the beginning
+    // `per` swaps in one of `every` sentences; a long sentence counts as several.
+    const LEVELS = {
+        fewer: { every: 2, per: 1 }, normal: { every: 1, per: 1 },
+        more: { every: 1, per: 2 }, most: { every: 1, per: Infinity },
+    };
+    const LONG = 15;           // words
+    const GAP = 3;             // at least this many words from one swap to the next
     const MIN_WORDS = 6;       // shorter text is mostly UI labels
-    const QUIET_MS = 800;      // leave text alone until the page stops changing it
+    const NEARBY = 300;        // characters around a piece of a paragraph that tell if it is English prose
+    const QUIET_MS = 800;     // leave text alone until the page stops changing it
     const SAVE_MS = 3000;
     const MAX_PENDING = 400;   // more changed subtrees than this → one full re-scan
     const FLUSH_MS = 100;      // collect the visible text into one request
@@ -54,6 +60,7 @@
     // "to find out" is not "finna".
     const PARTICLE = /^\s+(out|up|down|off|on|over|away|back|in|into|through|apart)\b/i;
 
+    const segmenter = new Intl.Segmenter("en", { granularity: "sentence" });
     let lookup = null;         // English form -> [{ kind, key, index, icelandic }]
     let phrases = null;        // matches any English phrase we teach
     let inflected = null;      // "x" words whose form depends on the sentence
@@ -117,21 +124,29 @@
 
     // Every word in the text that could be swapped, in its dictionary form.
     // `known` holds the words marked as learned: never used again, each unlocks another one.
-    function candidates(source, seen, limit, { known = {}, memory = {}, now = Date.now(), start = LEVELS.normal.start } = {}) {
-        const total = (source.match(/\S+/g) || []).length;
-        if (total < MIN_WORDS || !ENGLISH.test(source) || TI.ice.isLikelyIcelandic(source)) return [];
+    // `context`: the paragraph, when the text is only a part of it. `borrow`: also the words still locked, for sentences with too few others.
+    function candidates(source, seen, limit, { known = {}, memory = {}, now = Date.now(), borrow = false, context = source } = {}) {
+        const total = (context.match(/\S+/g) || []).length;
+        if (total < MIN_WORDS || !ENGLISH.test(context) || TI.ice.isLikelyIcelandic(source)) return [];
         if (!lookup) buildLookup();
 
         const { sum, reviewed } = sightings(seen);
-        if (limit === undefined) limit = start + Math.floor(sum / UNLOCK_EVERY) + reviewed + Object.keys(known).length;
-        const usable = (o) => o.index < limit && !Object.hasOwn(known, o.key) && !givesAway(o.key, memory, now);
+        if (limit === undefined) limit = START + Math.floor(sum / UNLOCK_EVERY) + reviewed + Object.keys(known).length;
+        const sentences = [...segmenter.segment(source.replace(/\s/g, " "))].map(({ index, segment }) =>
+            ({ end: index + segment.length, room: Math.max(1, Math.round((segment.match(/\S+/g) || []).length / LONG)) }));
+        const usable = (o) => (borrow || o.index < limit) && !Object.hasOwn(known, o.key) && !givesAway(o.key, memory, now);
         const found = [];
         const take = (o, english, at) => found.push({
             at, english, kind: o.kind, icelandic: o.icelandic, base: o.icelandic, key: o.key,
             inflects: o.kind !== "x" || inflected.has(english),
             review: !isNew(o.key, seen, memory) && isDue(o.key, memory, now),
             familiar: !isNew(o.key, seen, memory),
+            locked: o.index >= limit && isNew(o.key, seen, memory),
+            index: o.index,
             position: (source.slice(0, at).match(/\S+/g) || []).length,
+            sentence: sentences.find((s) => at < s.end),
+            // Offset by the length, so that of many one-sentence texts every other one is odd.
+            odd: (sentences.findIndex((s) => at < s.end) + source.length) % 2,
         });
 
         // Phrases first. Their words are never swapped one by one, not even while the phrase is locked.
@@ -160,12 +175,16 @@
     }
 
     // Words due for review first, then the new ones, least-seen first, so common ones don't crowd out
-    // the rest. Familiar words that aren't due only fill the gaps, with their English.
-    function choose(found, seen, gap) {
+    // the rest. Familiar words that aren't due only fill the gaps, with their English. Locked words
+    // come last, the most common first, and only where a sentence would have fewer than `per`.
+    function choose(found, seen, { every, per }) {
         const chosen = [];
-        for (const f of [...found].sort((a, b) => b.review - a.review || a.familiar - b.familiar
-            || (seen[a.key] || 0) - (seen[b.key] || 0) || a.at - b.at)) {
-            if (chosen.every((c) => c.key !== f.key && Math.abs(c.position - f.position) >= gap)) chosen.push(f);
+        for (const f of [...found].sort((a, b) => b.review - a.review || a.locked - b.locked || a.familiar - b.familiar
+            || (a.locked ? a.index - b.index : (seen[a.key] || 0) - (seen[b.key] || 0)) || a.at - b.at)) {
+            if (every > 1 && f.odd) continue;
+            const here = chosen.filter((c) => c.sentence === f.sentence).length;
+            if (here < (f.locked ? per : per * f.sentence.room)
+                && chosen.every((c) => c.key !== f.key && Math.abs(c.position - f.position) >= GAP)) chosen.push(f);
         }
         return chosen.sort((a, b) => a.at - b.at);
     }
@@ -189,8 +208,8 @@
     }
 
     // Pure, for the tests: the swaps for one piece of text, all in their dictionary form.
-    function plan(source, seen, limit, { gap = LEVELS.normal.gap, hide = false, ...state } = {}) {
-        const chosen = choose(candidates(source, seen, limit, state), seen, gap);
+    function plan(source, seen, limit, { level = LEVELS.normal, hide = false, ...state } = {}) {
+        const chosen = choose(candidates(source, seen, limit, state), seen, level);
         return chosen.length ? render(source, chosen, hide) : null;
     }
 
@@ -203,7 +222,7 @@
     let known = {};                         // words marked as learned
     let memory = {}, unsavedMemory = {};    // word -> [step in REVIEW_DAYS, time of the next review]
     let recall = true;                      // the popup switch: hide the English at a review
-    let level = LEVELS.normal;
+    let level = LEVELS.more;
     let saveTimer = null, settleTimer = null;
     let io = null, mo = null;
     let woven = new WeakMap();              // TextNode -> { source, text, rewrites, marks, ranges }
@@ -263,13 +282,19 @@
         const value = node.nodeValue;
         if (waiting.get(node) === value) return;
         const { w, added, rewrites } = split(node);
-        const found = rewrites <= MAX_REWRITES ? candidates(added, seen, undefined, { known, memory, start: level.start }) : [];
+        // Links cut a paragraph into short pieces. Elsewhere short pieces are mostly labels.
+        let context = added;
+        if (node.parentElement.closest("p")) {
+            const { text, at } = surroundings(node);
+            context = text.slice(Math.max(0, at - NEARBY), at + value.length + NEARBY);
+        }
+        const found = rewrites <= MAX_REWRITES ? candidates(added, seen, undefined, { known, memory, borrow: true, context }) : [];
         // Only sentences we would use get sent, but then with every word we could use in them.
         const asks = new Map();             // sentence -> { text, words: [{ at, found }] }
-        if (choose(found, seen, level.gap).some((f) => f.inflects)) {
+        if (choose(found, seen, level).some((f) => f.inflects)) {
             const around = surroundings(node);
             const sentence = (f) => sentenceAt(around, around.at + w.source.length + f.at);
-            for (const f of choose(found, seen, level.gap)) {
+            for (const f of choose(found, seen, level)) {
                 const s = f.inflects && sentence(f);
                 if (s) asks.set(s.start, { text: s.text, words: [] });
             }
@@ -306,8 +331,6 @@
             if (node.isConnected && node.nodeValue === value) apply(node, found);
         }
     }
-
-    const segmenter = new Intl.Segmenter("en", { granularity: "sentence" });
 
     // The text of the paragraph around a node, because links and bold text split its sentences.
     // Kept until the current run of weave() calls is over, for blocks with many text nodes.
@@ -364,7 +387,7 @@
         const usable = found.filter((f) => f.icelandic && !Object.hasOwn(known, f.key)
             && (!f.review || isDue(f.key, memory, now)) && !givesAway(f.key, memory, now));
         // A tap on a link can't show the English, so it stays visible there.
-        const chosen = choose(usable, seen, level.gap);
+        const chosen = choose(usable, seen, level);
         const hide = recall && canHighlight && chosen.some((f) => f.review) && !opensLink(node);
         const result = render(added, chosen, hide);
         const fresh = result.marks.map((m) => ({ ...m, start: m.start + w.text.length, end: m.end + w.text.length }));
@@ -695,7 +718,7 @@
             sites = s.weaveSites || {};
             wanted = s.weaveOff !== true;
             known = s.weaveKnown || {};
-            level = LEVELS[s.weaveLevel] || LEVELS.normal;
+            level = LEVELS[s.weaveLevel] || LEVELS.more;
             seen = s.weaveSeen || {};
             browser.storage.onChanged.addListener((changes, area) => {
                 if (area !== "local") return;
@@ -713,7 +736,7 @@
                     if (running) dropKnown();
                 }
                 if (changes.weaveLevel) {
-                    level = LEVELS[changes.weaveLevel.newValue] || LEVELS.normal;
+                    level = LEVELS[changes.weaveLevel.newValue] || LEVELS.more;
                     if (running) { stop(); start(); }
                 }
                 if (changes.weaveSites) { sites = changes.weaveSites.newValue || {}; sync(); }
