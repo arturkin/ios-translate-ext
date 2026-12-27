@@ -56,7 +56,7 @@ struct EnablerView: View {
                     return
                 }
                 status = state.isEnabled
-                    ? "Extension is ON in Safari. Open an Icelandic page and hold a word to look it up."
+                    ? "Extension is ON in Safari. Open an Icelandic page and select a word to look it up."
                     : "Extension is installed but OFF — enable it in Safari, then allow it on the sites you read."
             }
         }

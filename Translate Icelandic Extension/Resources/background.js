@@ -63,6 +63,7 @@ async function doTranslate(p) {
         else needIdx.push(i);
     });
 
+    let error;
     if (needIdx.length) {
         const uniq = [];
         const seen = new Set();
@@ -70,8 +71,14 @@ async function doTranslate(p) {
             const t = texts[i];
             if (!seen.has(t)) { seen.add(t); uniq.push(t); }
         }
-        const resp = await native({ type: "translate", payload: { texts: uniq, from, to } });
-        const translated = resp.translations || [];
+        let translated = [];
+        try {
+            const resp = await native({ type: "translate", payload: { texts: uniq, from, to } });
+            translated = resp.translations || [];
+        } catch (e) {
+            if (needIdx.length === texts.length) throw e;
+            error = e.message; // still return the cached part, with "" for the rest
+        }
         uniq.forEach((t, k) => {
             const tr = translated[k];
             // Only cache real translations — never an empty string (a parse miss or
@@ -81,10 +88,10 @@ async function doTranslate(p) {
         saveCacheSoon();
         for (const i of needIdx) {
             const v = trCache.get(ck(from, to, texts[i]));
-            out[i] = (v !== undefined) ? v : texts[i]; // fall back to source on miss
+            out[i] = (v !== undefined) ? v : (error ? "" : texts[i]); // fall back to source on miss
         }
     }
-    return { ok: true, translations: out };
+    return { ok: true, translations: out, error };
 }
 
 async function cached(map, key, fn, worthCaching) {

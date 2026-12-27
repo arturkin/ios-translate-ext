@@ -34,7 +34,7 @@ export async function binInflect(word) {
         const form = r?.inflectional_form;
         const cats = r?.inflectional_form_categories;
         if (!form || !Array.isArray(cats)) continue;
-        const label = cats.join(" · ");
+        const label = cats.filter((c) => typeof c === "string").join(" · "); // drops the variant number
         const key = label + "" + form;
         if (seen.has(key)) continue;
         seen.add(key);

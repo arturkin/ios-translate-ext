@@ -11,8 +11,10 @@ AZURE_TRANSLATOR_KEY=… AZURE_TRANSLATOR_REGION=… ./scripts/qa.sh
 
 This validates everything that doesn't need a device: the Icelandic-detector logic (both the
 short-string and the strict page-level gate), JS syntax, plist/entitlement/JSON validity, the live
-external-API contracts (MyMemory, BÍN), the build, and the unit tests. Run it before the manual
-pass below and before signing off.
+external-API contracts (MyMemory, BÍN), the build, and the unit tests. It also drives the real
+extension in Chromium (`scripts/qa/e2e_chrome.mjs`: translate/revert, look-up, popup messages, leaks,
+provider failures) if Playwright's Chromium is installed. Run it before the manual pass below and
+before signing off.
 
 ## On-device checklist
 

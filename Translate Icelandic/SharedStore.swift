@@ -18,9 +18,7 @@ enum SharedStore {
     /// App Group used to share settings between the app and the extension.
     static let appGroupID = "group.arturkin.Translate-Icelandic-ios"
 
-    static var defaults: UserDefaults {
-        UserDefaults(suiteName: appGroupID) ?? .standard
-    }
+    static let defaults = UserDefaults(suiteName: appGroupID) ?? .standard
 
     enum Key {
         static let azureKey = "azureKey"

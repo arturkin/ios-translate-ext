@@ -2,8 +2,8 @@
 // Validates the extension's JavaScript without a browser:
 //   1. Syntax-checks every content/background/popup script (`node --check`).
 //   2. Executes icelandic.js (pure, DOM-free) in a sandbox and asserts the
-//      Icelandic detector + word segmentation behave correctly — the logic that
-//      decides what gets sent to the metered translation API.
+//      Icelandic detector behaves correctly — the logic that decides what gets
+//      sent to the metered translation API.
 
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -41,7 +41,7 @@ for (const f of JS_FILES) {
 console.log("icelandic.js logic:");
 try {
   const code = readFileSync(join(RES, "icelandic.js"), "utf8");
-  const sandbox = { window: {}, Intl, console };
+  const sandbox = { window: {}, console };
   vm.createContext(sandbox);
   vm.runInContext(code, sandbox, { filename: "icelandic.js" });
   const ice = sandbox.window.__TI__ && sandbox.window.__TI__.ice;
@@ -68,11 +68,10 @@ try {
   eq("isLikelyIcelandicPage('Þetta er gott.')", ice.isLikelyIcelandicPage("Þetta er gott."), false); // too short to judge a page
   eq("isLikelyIcelandicPage('')", ice.isLikelyIcelandicPage(""), false);
 
-  // Word segmentation under a tap offset.
-  const w = ice.wordAt("hús og bíll", 1);
-  eq("wordAt('hús og bíll', 1).word", w && w.word, "hús");
-  const w2 = ice.wordAt("þetta", 3);
-  eq("wordAt('þetta', 3).word", w2 && w2.word, "þetta");
+  // Single-word selections only need to be word-like.
+  eq("isWordLike('hestur')", ice.isWordLike("hestur"), true);
+  eq("isWordLike('ÞÓ')", ice.isWordLike("ÞÓ"), true);
+  eq("isWordLike('2026')", ice.isWordLike("2026"), false);
 } catch (e) {
   bad("icelandic.js load/exec: " + e.message);
 }

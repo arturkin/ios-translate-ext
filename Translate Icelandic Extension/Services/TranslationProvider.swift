@@ -9,19 +9,20 @@
 import Foundation
 
 protocol TranslationProvider: Sendable {
-    /// Translate `texts` and return results aligned to the input order.
+    /// Translate `texts` and return results aligned to the input order, with "" for any
+    /// text that could not be translated.
     func translate(_ texts: [String], from: String, to: String) async throws -> [String]
 }
 
 enum TranslationError: LocalizedError {
-    case notConfigured
+    case rejected(String)
     case http(Int, String)
     case badResponse
 
     var errorDescription: String? {
         switch self {
-        case .notConfigured:
-            return "Translation backend is not configured."
+        case .rejected(let reason):
+            return reason
         case .http(let code, let body):
             let detail = body.isEmpty ? "" : ": \(body.prefix(200))"
             return "Translation service returned HTTP \(code)\(detail)"

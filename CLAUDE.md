@@ -58,13 +58,19 @@ scripts/build-chrome.mjs                 Assembles chrome/dist/ from Resources/ 
   network requests. This keeps the secret in the App Group and avoids CORS. (The Glosbe dictionary
   is just an external link the user opens — no API call, no message.)
 - **Message protocol** (`{ type, payload }` → `{ ok, ... }`):
-  - `translate` `{texts,from,to}` → `{ok, translations:[String]}`
+  - `translate` `{texts,from,to}` → `{ok, translations:[String], error?}` (`error`: only the cached
+    texts could be served, the rest are `""`)
   - `inflect` `{word}` → `{ok, lemma, wordClass, forms:[{label, form}], sourceUrl}`
   - `status` → `{ok, provider, hasKey, region, useWiktionary, useBin, tapToTranslate, autoTranslate}`
     (`useWiktionary` is a legacy key name — it now gates the **Glosbe** dictionary link, not Wiktionary.)
   - On failure: `{ ok: false, error }` (JS rejects).
 - **Caching** lives in `background.js`: translations are cached in `storage.local` (keyed by
   `from\nto\ntext`, capped, persisted); `inflect` is cached in memory per word.
+- **Failed texts come back as `""`** from a provider, never as the source text: `background.js`
+  caches any non-empty string, so echoing the source would make the failure permanent.
+- **Per-node state in `pageTranslator.js` is weak** (`WeakMap`), because infinite feeds discard nodes
+  constantly. A node counts as translated only while it still holds *our* English, so text the page
+  rewrites (React) is picked up again and revert never overwrites it.
 
 ## Chrome build (the seam)
 
@@ -92,7 +98,7 @@ scripts/build-chrome.mjs                 Assembles chrome/dist/ from Resources/ 
 
 ## Conventions & gotchas
 
-- **Settings storage:** App Group UserDefaults (`group.arturkin.Translate-Icelandic`), not the
+- **Settings storage:** App Group UserDefaults (`group.arturkin.Translate-Icelandic-ios`), not the
   Keychain. Fine for a personal-use, low-value translator key; a shipping app should use the
   Keychain. The app writes; the extension reads.
 - **Hard-coded key (env file):** `Config/Secrets.xcconfig` (gitignored; copy from
@@ -112,7 +118,7 @@ scripts/build-chrome.mjs                 Assembles chrome/dist/ from Resources/ 
   - `isLikelyIcelandic(text)` — *sensitive*, for SHORT strings (one text node in the page
     translator, one selection). A single þ/ð/æ is enough; stopwords + accents also count.
   - `isLikelyIcelandicPage(text)` — *strict, density-based*, for the PAGE gate (`content.js`
-    `looksIcelandic()` → the floating button + auto-enabling look-up). A lone þ/accent/`var` on an
+    `activateForLanguage()` → the floating button + auto-enabling look-up). A lone þ/accent/`var` on an
     English page must NOT flip it, so this needs a real ratio of stopwords AND/OR þ/ð/æ over enough
     words. Tune both here; the translation API still does authoritative per-text detection.
 - **Look-up is SELECTION-DRIVEN** (`wordLookup.js`), deliberately *not* a press-and-hold — long-press
@@ -126,7 +132,7 @@ scripts/build-chrome.mjs                 Assembles chrome/dist/ from Resources/ 
   `pointerdown` does `preventDefault`+`stopPropagation` so pressing it doesn't collapse the selection.
   While active it force-enables `user-select` and `stopPropagation`s page `selectstart` handlers
   (never `preventDefault`) so drag-selection works where sites block it (Facebook). **Auto-enabled
-  only on likely-Icelandic pages** (gated in `content.js` via `looksIcelandic()`); the popup toggle
+  only on likely-Icelandic pages** (gated in `content.js` via `activateForLanguage()`); the popup toggle
   can force it on any page. All listeners are added/removed together in `TI.word.setEnabled`.
 - **Look-up panel is cheap to open:** on open it only fetches the gloss (`translate`). The **Glosbe**
   dictionary is a plain external link (`https://glosbe.com/is/en/<word>`, no fetch). The **BÍN
@@ -142,6 +148,9 @@ scripts/build-chrome.mjs                 Assembles chrome/dist/ from Resources/ 
 ./scripts/qa.sh
 ./scripts/qa.sh --fast    # quick checks only (skip Xcode build/tests)
 
+# E2E: real extension in Chromium against mocked APIs (~6s); optional name filter
+node scripts/qa/e2e_chrome.mjs [filter]
+
 # Chrome build (desktop) — assembles chrome/dist/, then Load unpacked in chrome://extensions
 node scripts/build-chrome.mjs
 
@@ -156,7 +165,9 @@ xcodebuild -scheme "Translate Icelandic" -sdk iphonesimulator \
   -only-testing:"Translate IcelandicTests" test
 ```
 
-QA harness: `scripts/qa.sh` (+ `scripts/qa/check_js.mjs`, `check_chrome.mjs`, `check_apis.py`).
+QA harness: `scripts/qa.sh` (+ `scripts/qa/check_js.mjs`, `check_chrome.mjs`, `e2e_chrome.mjs`,
+`check_apis.py`). The e2e step needs Playwright's Chromium (`npx playwright install chromium`) and is
+skipped without it.
 On-device checklist: [`docs/QA.md`](docs/QA.md). The harness validates the Icelandic detector, JS
 syntax, the Chrome build + MV3 manifest (`check_chrome.mjs`: builds `chrome/dist/`, checks
 `host_permissions` and that every referenced file resolves), config validity, the live external-API
